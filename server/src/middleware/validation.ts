@@ -5,7 +5,7 @@ type ValidationSchema = Record<string, unknown>;
 
 export function validateBody(schema: ValidationSchema) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const errors = validateObject(request.body as Record<string, unknown>, schema, 'body');
+    const errors = validateObject(request.body, schema, 'body');
     if (errors.length > 0) {
       const response = formatError(new ValidationError('Invalid request body', errors));
       await reply.status(400).send(response);
@@ -15,7 +15,7 @@ export function validateBody(schema: ValidationSchema) {
 
 export function validateQuery(schema: ValidationSchema) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const errors = validateObject(request.query as Record<string, unknown>, schema, 'query');
+    const errors = validateObject(request.query, schema, 'query');
     if (errors.length > 0) {
       const response = formatError(new ValidationError('Invalid query parameters', errors));
       await reply.status(400).send(response);
@@ -28,15 +28,27 @@ interface FieldError {
   message: string;
 }
 
+/** RFC 5321 §4.5.3.1.3 — the longest an email address can ever be. */
+const MAX_EMAIL_LENGTH = 254;
+
 function validateObject(
-  data: Record<string, unknown>,
+  data: unknown,
   schema: ValidationSchema,
   prefix: string
 ): FieldError[] {
   const errors: FieldError[] = [];
 
+  // A missing, null, or non-object payload used to reach `data[key]` and throw
+  // a TypeError, which the global handler turned into a 500. Report it as the
+  // validation failure it is.
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    return [{ field: prefix, message: `${prefix} must be a JSON object` }];
+  }
+
+  const record = data as Record<string, unknown>;
+
   for (const [key, rules] of Object.entries(schema)) {
-    const value = data[key];
+    const value = record[key];
     const fieldPath = `${prefix}.${key}`;
     const fieldRules = rules as FieldRules;
 
@@ -108,12 +120,17 @@ interface FieldRules {
 
 export const schemas = {
   register: {
-    email: { required: true, type: 'string' as const, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+    email: {
+      required: true,
+      type: 'string' as const,
+      maxLength: MAX_EMAIL_LENGTH,
+      pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+    },
     password: { required: true, type: 'string' as const, minLength: 8 },
     name: { required: true, type: 'string' as const, minLength: 1, maxLength: 100 },
   },
   login: {
-    email: { required: true, type: 'string' as const },
+    email: { required: true, type: 'string' as const, maxLength: MAX_EMAIL_LENGTH },
     password: { required: true, type: 'string' as const },
   },
   createList: {

@@ -19,5 +19,11 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Set by `authenticate()` after a successful token verification. */
     userId: string;
+    /**
+     * Untouched request bytes, set only by the Stripe webhook's scoped JSON
+     * parser. Webhook signatures cover the exact payload, so it cannot be
+     * rebuilt from the parsed body.
+     */
+    rawBody?: Buffer;
   }
 }

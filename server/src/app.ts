@@ -38,6 +38,9 @@ const __dirname = dirname(__filename);
  */
 export const isServerless = process.env['VERCEL'] === '1' || process.env['VERCEL_ENV'] !== undefined;
 
+/** HS256 signs with the raw secret, so a short one is brute-forceable. */
+const MIN_JWT_SECRET_LENGTH = 32;
+
 /** Fail fast: JWT_SECRET is required, especially in production. */
 function readJwtSecret(): string {
   const secret = process.env['JWT_SECRET'];
@@ -48,6 +51,13 @@ function readJwtSecret(): string {
   }
   if (secret === 'dev-secret-change-in-production') {
     throw new Error('JWT_SECRET must not be the default dev value. Generate a real secret.');
+  }
+  if (secret.length < MIN_JWT_SECRET_LENGTH) {
+    // Refuse to boot rather than issue tokens that can be forged offline.
+    throw new Error(
+      `JWT_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters (got ${secret.length}). ` +
+        'Generate one with: openssl rand -hex 32',
+    );
   }
   return secret;
 }

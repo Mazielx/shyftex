@@ -87,8 +87,15 @@ export async function apiClient<T = unknown>(
 ): Promise<T> {
   const { skipAuth = false, body, headers: customHeaders, ...rest } = options;
 
+  // A request without a body must not be labelled as JSON. Fastify rejects
+  // `Content-Type: application/json` + empty payload with
+  // FST_ERR_CTP_EMPTY_JSON_BODY (400), which broke every body-less action
+  // (POST /lists/:id/parse, DELETE /lists/:id, DELETE /vehicles/:id,
+  // POST /missions/:id/complete).
+  const hasBody = body !== undefined && body !== null;
+
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
     ...(customHeaders as Record<string, string>),
   };
 
@@ -107,7 +114,7 @@ export async function apiClient<T = unknown>(
     response = await fetch(url, {
       ...rest,
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: hasBody ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
     throw new ApiError(0, 'NETWORK_ERROR', 'No se pudo conectar al servidor');

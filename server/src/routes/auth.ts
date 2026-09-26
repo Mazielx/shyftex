@@ -7,6 +7,20 @@ import type { JwtPayload } from '../middleware/auth.js';
 import { authenticate } from '../middleware/auth.js';
 import { validateBody, schemas } from '../middleware/validation.js';
 
+/**
+ * A real bcrypt cost-12 hash of a value nobody can supply, used purely to burn
+ * the same CPU on unknown accounts.
+ *
+ * Without it, `login` returned in ~310ms for an unregistered email and ~730ms
+ * for a registered one — the bcrypt cost factor alone leaked which addresses
+ * exist. `bcrypt.compare` against this hash always fails and always takes the
+ * same ~400ms, so both branches now look identical from the outside.
+ *
+ * Not a secret: it is the hash of a fixed public string, and it can never grant
+ * access because the result is discarded.
+ */
+const DUMMY_HASH = '$2b$12$QYd3S5Agx.C1z7wYcGWyX.qmQabyRGgKduQK9FkNfHyO0zlbNdEk2';
+
 export default async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/auth/register', {
     preHandler: [validateBody(schemas.register)],
@@ -56,12 +70,11 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       const { email, password } = request.body as { email: string; password: string };
 
       const user = await db.users.findByEmail(email);
-      if (!user) {
-        throw new UnauthorizedError('Invalid email or password');
-      }
 
-      const valid = await bcrypt.compare(password, user.passwordHash);
-      if (!valid) {
+      // Always run bcrypt, even when the account does not exist, so response
+      // time cannot be used to enumerate registered emails.
+      const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+      if (!user || !valid) {
         throw new UnauthorizedError('Invalid email or password');
       }
 

@@ -5,9 +5,8 @@
  */
 import Stripe from 'stripe';
 import { db } from './database.js';
-import { ForbiddenError } from '../utils/errors.js';
+import { ForbiddenError, WebhookVerificationError } from '../utils/errors.js';
 
-const STRIPE_SECRET_KEY = process.env['STRIPE_SECRET_KEY'];
 const APP_URL = process.env['APP_URL'] ?? 'http://localhost:4000';
 
 const FREE_TIER_LIMITS = {
@@ -19,12 +18,74 @@ let stripeClient: Stripe | null = null;
 
 function getStripe(): Stripe {
   if (!stripeClient) {
-    if (!STRIPE_SECRET_KEY) {
+    // Read live so the webhook guard and the client can never disagree about
+    // whether Stripe is configured.
+    const secretKey = process.env['STRIPE_SECRET_KEY'];
+    if (!secretKey) {
       throw new Error('STRIPE_SECRET_KEY is required for subscription features');
     }
-    stripeClient = new Stripe(STRIPE_SECRET_KEY);
+    stripeClient = new Stripe(secretKey);
   }
   return stripeClient;
+}
+
+/**
+ * The webhook signing secret, or null when Stripe has not been wired up yet.
+ *
+ * Read on every call (not at module load) so the deployment environment is the
+ * single source of truth, and so tests can flip it without re-importing.
+ */
+export function getStripeWebhookSecret(): string | null {
+  const secret = process.env['STRIPE_WEBHOOK_SECRET']?.trim();
+  return secret ? secret : null;
+}
+
+/**
+ * Verify a Stripe webhook delivery and return the event it carries.
+ *
+ * `rawBody` MUST be the untouched request bytes: the signature covers the exact
+ * payload, so re-serialising the parsed JSON would invalidate it.
+ *
+ * Every failure path throws {@link WebhookVerificationError} — there is no
+ * "unverified but proceed" branch, because `handleWebhook` grants the PRO plan
+ * and an unlimited quota. Until STRIPE_WEBHOOK_SECRET exists in the
+ * environment this endpoint therefore rejects every delivery, which is the
+ * correct fail-closed behaviour.
+ */
+export function constructVerifiedWebhookEvent(
+  rawBody: Buffer | undefined,
+  signature: string | undefined,
+): Stripe.Event {
+  const secret = getStripeWebhookSecret();
+  if (!secret || !process.env['STRIPE_SECRET_KEY']) {
+    // Either half missing means webhooks are not wired up. Reported as a
+    // configuration gap, never as a signature failure.
+    throw new WebhookVerificationError(
+      'WEBHOOK_NOT_CONFIGURED',
+      'Stripe webhooks are not configured on this server',
+    );
+  }
+
+  if (!signature) {
+    throw new WebhookVerificationError(
+      'MISSING_SIGNATURE',
+      'Missing stripe-signature header',
+    );
+  }
+
+  if (!rawBody || rawBody.length === 0) {
+    throw new WebhookVerificationError('EMPTY_PAYLOAD', 'Webhook payload is empty');
+  }
+
+  const stripe = getStripe();
+
+  try {
+    return stripe.webhooks.constructEvent(rawBody, signature, secret);
+  } catch {
+    // Deliberately opaque: the underlying Stripe error can describe the
+    // expected signature, which must never reach an unverified caller.
+    throw new WebhookVerificationError('INVALID_SIGNATURE', 'Webhook signature verification failed');
+  }
 }
 
 export interface SubscriptionInfo {
@@ -158,6 +219,13 @@ export async function createPortalSession(userId: string): Promise<{ url: string
 
 // ─── Stripe Webhook ───
 
+/**
+ * Apply a Stripe event to the subscription records.
+ *
+ * SECURITY: this grants the PRO plan and an unlimited quota, so it must only
+ * ever receive an event produced by {@link constructVerifiedWebhookEvent}.
+ * Never pass a request body straight from an unverified HTTP caller.
+ */
 export async function handleWebhook(event: Stripe.Event): Promise<void> {
   switch (event.type) {
     case 'checkout.session.completed': {

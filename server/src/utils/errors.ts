@@ -62,6 +62,19 @@ export class ConflictError extends AppError {
   }
 }
 
+/**
+ * A webhook payload could not be attributed to Stripe.
+ *
+ * Always a 400 and never carries the offending signature or the expected HMAC:
+ * telling a caller *why* verification failed turns the endpoint into an oracle.
+ */
+export class WebhookVerificationError extends AppError {
+  constructor(code: 'WEBHOOK_NOT_CONFIGURED' | 'MISSING_SIGNATURE' | 'INVALID_SIGNATURE' | 'EMPTY_PAYLOAD', message: string) {
+    super(code, message, 400);
+    this.name = 'WebhookVerificationError';
+  }
+}
+
 export function formatResponse<T>(data: T): ApiResponse<T> {
   return { success: true, data };
 }
