@@ -145,10 +145,8 @@ function parseLine(line: string): ParsedItem {
 }
 
 function matchLevelFromParsed(parsed: ParsedItem): string {
-  if (!parsed.normalizedName) return 'INCOMPATIBLE';
-  if (parsed.brand) return 'EXACT_MATCH';
-  if (parsed.category) return 'PRODUCT_VARIANT_MATCH';
-  return 'ACCEPTABLE_SUBSTITUTE';
+  void parsed;
+  return 'INCOMPATIBLE';
 }
 
 export default async function parseRoutes(app: FastifyInstance): Promise<void> {
@@ -178,7 +176,7 @@ export default async function parseRoutes(app: FastifyInstance): Promise<void> {
       }
 
       // Parse lines
-      const lines = rawInput.split('\n').filter((l) => l.trim().length > 0);
+      const lines = rawInput.split(/[,;\n]+/).filter((l) => l.trim().length > 0);
       const parsedItems = [];
 
       for (const line of lines) {

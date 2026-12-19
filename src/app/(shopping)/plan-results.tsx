@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { colors, spacing, borderRadius, shadows, typography, formatCurrency } from '../../config/theme';
@@ -8,7 +9,7 @@ import { ShoppingPlan, PlanConfidence } from '../../domain/entities/ShoppingPlan
 import { LocalizedText as Text } from '../../components/LocalizedText';
 
 export default function PlanResultsScreen() {
-  const { plans, selectedPlan, selectPlan } = useOptimizationStore();
+  const { plans, selectedPlan, selectPlan, optimizationError } = useOptimizationStore();
   const { startMission } = useMissionStore();
 
   const handleStartMission = () => {
@@ -30,16 +31,15 @@ export default function PlanResultsScreen() {
         </View>
         <View style={styles.emptyState}>
           <Ionicons name="search" size={64} color={colors.textTertiary} />
-          <Text style={styles.emptyTitle}>No hay planes disponibles</Text>
+          <Text style={styles.emptyTitle}>{optimizationError ? 'Optimización no disponible' : 'No hay planes disponibles'}</Text>
           <Text style={styles.emptyText}>
-            Crea una lista primero para generar planes optimizados.
+            {optimizationError ?? 'Crea una lista primero para generar planes optimizados.'}
           </Text>
-          <TouchableOpacity
-            style={styles.emptyButton}
-            onPress={() => router.push('/(shopping)/create-list')}
-          >
-            <Text style={styles.emptyButtonText}>Crear lista</Text>
-          </TouchableOpacity>
+          {optimizationError ? null : (
+            <TouchableOpacity style={styles.emptyButton} onPress={() => router.push('/(shopping)/create-list')}>
+              <Text style={styles.emptyButtonText}>Crear lista</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </SafeAreaView>
     );
@@ -58,6 +58,11 @@ export default function PlanResultsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {plan.isMock ? (
+          <View accessibilityRole="alert" style={styles.mockWarning}>
+            <Text style={styles.mockWarningText}>Datos de demostración: precios y ahorros no verificados; no representan ofertas reales.</Text>
+          </View>
+        ) : null}
         {/* Savings Header */}
         {plan.estimatedSavings && plan.estimatedSavings.toDecimal() > 0 && (
           <View style={styles.savingsHeader}>
@@ -374,6 +379,18 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.lg,
     ...shadows.md,
+  },
+  mockWarning: {
+    backgroundColor: colors.warningLight,
+    borderColor: colors.warning,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  mockWarningText: {
+    color: colors.warning,
+    fontSize: typography.fontSize.sm,
   },
   savingsLabel: {
     fontSize: typography.fontSize.sm,

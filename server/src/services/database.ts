@@ -117,6 +117,13 @@ export const db = {
         },
       });
     },
+    async update(id: string, data: {
+      rawInput?: string; normalizedName?: string | null; quantity?: number; unit?: string;
+      brand?: string | null; notes?: string; allowsSubstitution?: boolean; priority?: string; isRequired?: boolean;
+    }) {
+      const row = await prisma.shoppingItem.update({ where: { id }, data });
+      return deserializeItem(row);
+    },
     async deleteByList(listId: string) {
       return prisma.shoppingItem.deleteMany({ where: { listId } });
     },
@@ -352,6 +359,12 @@ export const db = {
       dietaryRestrictions?: string[];
       currency?: string;
       language?: string;
+      homeCountry?: string | null;
+      homeCity?: string | null;
+      homeLatitude?: number | null;
+      homeLongitude?: number | null;
+      transportMode?: string;
+      onboardingCompletedAt?: Date | null;
     }) {
       const serialized = {
         ...(data.preferredStoreIds !== undefined && { preferredStoreIds: serializeJsonArray(data.preferredStoreIds) }),
@@ -480,6 +493,12 @@ interface PreferencesRow {
   dietaryRestrictions: string;
   currency: string;
   language: string;
+  homeCountry: string | null;
+  homeCity: string | null;
+  homeLatitude: number | null;
+  homeLongitude: number | null;
+  transportMode: string;
+  onboardingCompletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -21,7 +22,7 @@ const MODE_CONFIG: Record<
 > = {
   MAXIMUM_SAVINGS: {
     icon: 'trending-down',
-    label: 'Maximo ahorro',
+    label: 'Máximo ahorro',
     color: colors.savings,
     bgColor: colors.savingsLight,
   },
@@ -33,7 +34,7 @@ const MODE_CONFIG: Record<
   },
   TIME_SAVING: {
     icon: 'speedometer',
-    label: 'Maxima comodidad',
+    label: 'Máxima comodidad',
     color: colors.warning,
     bgColor: colors.warningLight,
   },
@@ -95,30 +96,30 @@ function MetaItem({ icon, value }: { icon: keyof typeof Ionicons.glyphMap; value
   );
 }
 
-function EmptyState() {
+function EmptyState({ error }: { error: string | null }) {
   return (
     <View style={styles.emptyContainer}>
       <View style={styles.emptyIconCircle}>
         <Ionicons name="map-outline" size={48} color={colors.primary} />
       </View>
-      <Text style={styles.emptyTitle}>No hay planes</Text>
+      <Text style={styles.emptyTitle}>{error ? 'Optimización no disponible' : 'No hay planes'}</Text>
       <Text style={styles.emptyDescription}>
-        Crea una lista de compra y optimiza tus rutas para generar planes personalizados.
+        {error ?? 'Crea una lista de compra y optimiza tus rutas para generar planes personalizados.'}
       </Text>
-      <TouchableOpacity
+      {!error && <TouchableOpacity
         style={styles.emptyCta}
         activeOpacity={0.8}
         onPress={() => router.push('/(shopping)/create-list')}
       >
         <Ionicons name="add-circle-outline" size={20} color={colors.textInverse} />
         <Text style={styles.emptyCtaText}>Crear lista</Text>
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }
 
 export default function PlansScreen() {
-  const { plans } = useOptimizationStore();
+  const { plans, optimizationError } = useOptimizationStore();
 
   return (
     <SafeAreaView style={commonStyles.screenContainer}>
@@ -137,7 +138,7 @@ export default function PlansScreen() {
         showsVerticalScrollIndicator={false}
       >
         {plans.length === 0 ? (
-          <EmptyState />
+          <EmptyState error={optimizationError} />
         ) : (
           plans.map((plan: ShoppingPlan) => (
             <PlanCard

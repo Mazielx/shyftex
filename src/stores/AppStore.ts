@@ -21,9 +21,6 @@ import {
   MissionItemStatus,
 } from '../domain/entities/ShoppingMission';
 import { Store } from '../domain/entities/Store';
-import { Money } from '../domain/valueObjects/Money';
-import { OptimizationEngine, OptimizationInput } from '../optimization/OptimizationEngine';
-import { MockRetailDataProvider } from '../infrastructure/providers/MockRetailDataProvider';
 import {
   authApi,
   listsApi,
@@ -32,7 +29,6 @@ import {
   vehiclesApi,
   preferencesApi,
   tokenStore,
-  ApiError,
   type BackendParseResult,
   type BackendMission,
   type BackendMissionItem,
@@ -45,12 +41,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 // ─── Singleton Providers ───
 
-const retailDataProvider = new MockRetailDataProvider();
-const optimizationEngine = new OptimizationEngine();
-
-// ─── Constants ───
-
-const CDMX_DEFAULT_LOCATION = { latitude: 19.4326, longitude: -99.1332 } as const;
 
 // ─── Helper: Map BackendParseResult items to ShoppingItem entities ───
 
@@ -145,12 +135,13 @@ interface AuthState {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  isRestoring: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: User) => void;
-  setLocation: (location: { latitude: number; longitude: number }) => void;
+  setLocation: (location: { latitude: number; longitude: number } | null) => void;
   restoreSession: () => Promise<void>;
 }
 
@@ -159,12 +150,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   token: null,
   isAuthenticated: false,
   isLoading: false,
+  isRestoring: true,
   error: null,
 
   login: async (email: string, password: string) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await authApi.login(email, password);
+      const response = await authApi.login(email.trim().toLowerCase(), password);
 
       // Persist tokens
       await tokenStore.setToken(response.token);
@@ -176,42 +168,26 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
           id: response.user.id,
           email: response.user.email,
           name: response.user.name,
-          location: CDMX_DEFAULT_LOCATION,
+          location: null,
         },
         token: response.token,
         isAuthenticated: true,
         isLoading: false,
+        isRestoring: false,
       });
 
       // Load preferences after login
       useSettingsStore.getState().loadFromBackend();
     } catch (err) {
-      if (err instanceof ApiError) {
-        // Offline fallback: create local user
-        const localUser: User = {
-          id: 'local_' + Date.now(),
-          email,
-          name: email.split('@')[0],
-          location: CDMX_DEFAULT_LOCATION,
-        };
-        await tokenStore.setUser({ id: localUser.id, email, name: localUser.name });
-        set({
-          user: localUser,
-          token: 'local_offline_token',
-          isAuthenticated: true,
-          isLoading: false,
-          error: null,
-        });
-      } else {
-        set({ error: 'Error de conexion', isLoading: false });
-      }
+      await tokenStore.clearAll().catch(() => undefined);
+      set({ error: err instanceof Error ? err.message : 'No se pudo iniciar sesión. Inténtalo de nuevo.', isLoading: false, isAuthenticated: false });
     }
   },
 
   register: async (email: string, password: string, name: string) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await authApi.register(email, password, name);
+      const response = await authApi.register(email.trim().toLowerCase(), password, name.trim());
 
       await tokenStore.setToken(response.token);
       await tokenStore.setRefreshToken(response.refreshToken);
@@ -222,34 +198,18 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
           id: response.user.id,
           email: response.user.email,
           name: response.user.name,
-          location: CDMX_DEFAULT_LOCATION,
+          location: null,
         },
         token: response.token,
         isAuthenticated: true,
         isLoading: false,
+        isRestoring: false,
       });
 
       useSettingsStore.getState().loadFromBackend();
     } catch (err) {
-      if (err instanceof ApiError) {
-        // Offline fallback
-        const localUser: User = {
-          id: 'local_' + Date.now(),
-          email,
-          name,
-          location: CDMX_DEFAULT_LOCATION,
-        };
-        await tokenStore.setUser({ id: localUser.id, email, name });
-        set({
-          user: localUser,
-          token: 'local_offline_token',
-          isAuthenticated: true,
-          isLoading: false,
-          error: null,
-        });
-      } else {
-        set({ error: 'Error de conexion', isLoading: false });
-      }
+      await tokenStore.clearAll().catch(() => undefined);
+      set({ error: err instanceof Error ? err.message : 'No se pudo crear la cuenta. Inténtalo de nuevo.', isLoading: false, isAuthenticated: false });
     }
   },
 
@@ -265,6 +225,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     useListStore.getState().clearList();
     useMissionStore.setState({ currentMission: null, isStarted: false });
     useSettingsStore.setState({
+      profile: null,
+      profileLoadStatus: 'idle',
+      profileLoadError: null,
       vehicle: null,
       vehicles: [],
       valueOfTimePerHour: null,
@@ -275,7 +238,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   setUser: (user: User) => set({ user }),
 
-  setLocation: (location: { latitude: number; longitude: number }) => {
+  setLocation: (location: { latitude: number; longitude: number } | null) => {
     const user = get().user;
     if (user) {
       set({ user: { ...user, location } });
@@ -283,7 +246,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   restoreSession: async () => {
-    set({ isLoading: true });
+    set({ isRestoring: true, isAuthenticated: false, user: null, token: null });
     try {
       const storedUser = await tokenStore.getUser();
       const token = await tokenStore.getToken();
@@ -297,33 +260,26 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
               id: freshUser.id,
               email: freshUser.email,
               name: freshUser.name,
-              location: CDMX_DEFAULT_LOCATION,
+               location: null,
             },
             token,
             isAuthenticated: true,
             isLoading: false,
+            isRestoring: false,
           });
           // Load preferences
           useSettingsStore.getState().loadFromBackend();
         } catch {
           // Backend unreachable, use stored credentials
-          set({
-            user: {
-              id: storedUser.id,
-              email: storedUser.email,
-              name: storedUser.name,
-              location: CDMX_DEFAULT_LOCATION,
-            },
-            token,
-            isAuthenticated: true,
-            isLoading: false,
-          });
+          await tokenStore.clearAll();
+          set({ user: null, token: null, isAuthenticated: false, isRestoring: false });
         }
       } else {
-        set({ isLoading: false });
+        set({ isRestoring: false });
       }
     } catch {
-      set({ isLoading: false });
+      await tokenStore.clearAll();
+      set({ user: null, token: null, isAuthenticated: false, isRestoring: false });
     }
   },
 }));
@@ -337,14 +293,16 @@ interface ListState {
   currentList: ShoppingList | null;
   items: ShoppingItem[];
   isProcessing: boolean;
+  isLoading: boolean;
+  listError: string | null;
   rawInput: string;
 
   setRawInput: (input: string) => void;
   parseList: (rawInput: string) => Promise<void>;
   loadLists: () => Promise<void>;
-  updateItem: (itemId: string, updates: Partial<ShoppingItem>) => void;
-  removeItem: (itemId: string) => void;
-  addItem: (item: Partial<ShoppingItem>) => void;
+  updateItem: (itemId: string, updates: Partial<ShoppingItem>) => Promise<void>;
+  removeItem: (itemId: string) => Promise<void>;
+  addItem: (item: Partial<ShoppingItem>) => Promise<void>;
   setCurrentList: (list: ShoppingList | null) => void;
   clearList: () => void;
 }
@@ -354,21 +312,26 @@ export const useListStore = create<ListState>()((set, get) => ({
   currentList: null,
   items: [],
   isProcessing: false,
+  isLoading: false,
+  listError: null,
   rawInput: '',
 
   setRawInput: (input: string) => set({ rawInput: input }),
 
   parseList: async (rawInput: string) => {
-    set({ isProcessing: true });
+    set({ isProcessing: true, listError: null });
     try {
-      // Try backend first
-      try {
-        const title =
-          rawInput.substring(0, 50) + (rawInput.length > 50 ? '...' : '');
-        const list = await listsApi.create(title, rawInput);
-        const result = await listsApi.parse(list.id);
+      const title = rawInput.substring(0, 50) + (rawInput.length > 50 ? '...' : '');
+      let list = get().currentList;
+      if (!list || list.status !== ShoppingListStatus.DRAFT || list.rawInput !== rawInput) {
+        const created = await listsApi.create(title, rawInput);
+        list = new ShoppingList({ ...created, status: created.status as ShoppingListStatus,
+          lastOptimizedAt: null, createdAt: new Date(created.createdAt), updatedAt: new Date(created.updatedAt) });
+        set({ currentList: list, lists: [list, ...get().lists] });
+      }
+      const result = await listsApi.parse(list.id);
 
-        const items = mapBackendItemsToList(result.items, list.id);
+      const items = mapBackendItemsToList(result.items, list.id);
         const shoppingList = new ShoppingList({
           id: result.list.id,
           userId: result.list.userId,
@@ -384,66 +347,21 @@ export const useListStore = create<ListState>()((set, get) => ({
           updatedAt: new Date(result.list.updatedAt),
         });
 
-        set({
+      set({
           currentList: shoppingList,
           items,
           isProcessing: false,
           lists: [...get().lists, shoppingList],
-        });
-        return;
-      } catch (_backendErr) {
-        // Fall through to local parsing
-      }
-
-      // Offline fallback: local parser
-      const parsedItems = parseShoppingText(rawInput);
-      const listId = uuidv4();
-      const catalog = retailDataProvider.getAllProducts();
-      const matchedItems: ShoppingItem[] = [];
-
-      for (const item of parsedItems) {
-        const match = matchItemToProduct(item, catalog);
-        if (match) {
-          matchedItems.push(
-            new ShoppingItem({
-              ...item.toJSON(),
-              matchedProductId: match.product.id,
-              matchLevel: match.level,
-              updatedAt: new Date(),
-            }),
-          );
-        } else {
-          matchedItems.push(item);
-        }
-      }
-
-      const list: ShoppingList = new ShoppingList({
-        id: listId,
-        userId: get()?.toString() ?? 'local',
-        title: rawInput.substring(0, 50) + (rawInput.length > 50 ? '...' : ''),
-        rawInput,
-        status: ShoppingListStatus.PARSED,
-        itemCount: matchedItems.length,
-        parsedItemCount: matchedItems.length,
-        lastOptimizedAt: null,
-        isRecurring: false,
-        recurringInterval: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
       });
-
-      set({
-        currentList: list,
-        items: matchedItems,
-        isProcessing: false,
-        lists: [...get().lists, list],
-      });
-    } catch (_error) {
+    } catch (error) {
+      set({ listError: error instanceof Error ? error.message : 'No se pudo procesar la lista.' });
+    } finally {
       set({ isProcessing: false });
     }
   },
 
   loadLists: async () => {
+    set({ isLoading: true, listError: null });
     try {
       const backendLists = await listsApi.getAll();
       const mapped = backendLists.map(
@@ -464,54 +382,44 @@ export const useListStore = create<ListState>()((set, get) => ({
           }),
       );
       set({ lists: mapped });
-    } catch {
-      // Backend unreachable — keep local lists
+    } catch (error) {
+      set({ listError: error instanceof Error ? error.message : 'No se pudieron cargar las listas.' });
+    } finally {
+      set({ isLoading: false });
     }
   },
 
-  updateItem: (itemId: string, updates: Partial<ShoppingItem>) => {
+  updateItem: async (itemId: string, updates: Partial<ShoppingItem>) => {
+    set({ listError: null });
+    try {
+      const payload = { quantity: updates.quantity, brand: updates.brand, notes: updates.notes,
+        allowsSubstitution: updates.allowsSubstitution, priority: updates.priority, isRequired: updates.isRequired };
+      const saved = await listsApi.updateItem(itemId, payload);
+      const mapped = mapBackendItemsToList([saved], saved.listId)[0];
     set({
-      items: get().items.map((item) => {
-        if (item.id === itemId) {
-          const newProps = { ...item.toJSON(), ...updates } as ShoppingItemProps;
-          return new ShoppingItem(newProps);
-        }
-        return item;
-      }),
+      items: get().items.map((item) => item.id === itemId ? mapped : item),
     });
+    } catch (error) { set({ listError: error instanceof Error ? error.message : 'No se pudo guardar el producto.' }); }
   },
 
-  removeItem: (itemId: string) => {
+  removeItem: async (itemId: string) => {
+    set({ listError: null });
+    try { await listsApi.deleteItem(itemId);
     set({ items: get().items.filter((item) => item.id !== itemId) });
+    } catch (error) { set({ listError: error instanceof Error ? error.message : 'No se pudo eliminar el producto.' }); }
   },
 
-  addItem: (itemData: Partial<ShoppingItem>) => {
-    const newItem = new ShoppingItem({
-      id: uuidv4(),
-      listId: get().currentList?.id ?? '',
-      rawInput: '',
-      normalizedName: null,
-      category: null,
-      brand: null,
-      presentation: null,
-      quantity: 1,
-      unit: 'pieza',
-      size: null,
-      barcode: null,
-      exactProductId: null,
-      allowsSubstitution: true,
-      brandRestrictions: [],
-      substituteProductIds: [],
-      priority: ItemPriority.PREFERRED,
-      isRequired: false,
-      notes: '',
-      matchedProductId: null,
-      matchLevel: MatchLevel.INCOMPATIBLE,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      ...itemData,
-    } as ShoppingItemProps);
-    set({ items: [...get().items, newItem] });
+  addItem: async (itemData: Partial<ShoppingItem>) => {
+    const list = get().currentList;
+    if (!list) { set({ listError: 'Selecciona una lista antes de agregar productos.' }); return; }
+    set({ listError: null });
+    try {
+      const saved = await listsApi.createItem(list.id, { rawInput: itemData.rawInput ?? itemData.normalizedName ?? '',
+        normalizedName: itemData.normalizedName ?? itemData.rawInput ?? null, quantity: itemData.quantity ?? 1,
+        unit: itemData.unit ?? 'pieza', brand: itemData.brand ?? null, notes: itemData.notes ?? '',
+        priority: itemData.priority ?? ItemPriority.PREFERRED, isRequired: itemData.isRequired ?? false });
+      set({ items: [...get().items, mapBackendItemsToList([saved], list.id)[0]] });
+    } catch (error) { set({ listError: error instanceof Error ? error.message : 'No se pudo agregar el producto.' }); }
   },
 
   setCurrentList: (list: ShoppingList | null) => set({ currentList: list }),
@@ -528,6 +436,7 @@ interface OptimizationState {
   selectedPlan: ShoppingPlan | null;
   nearbyStores: Store[];
   isOptimizing: boolean;
+  optimizationError: string | null;
   optimizationMode: OptimizationMode;
   maxStores: number;
   maxBudget: number | null;
@@ -545,6 +454,7 @@ export const useOptimizationStore = create<OptimizationState>()((set, get) => ({
   selectedPlan: null,
   nearbyStores: [],
   isOptimizing: false,
+  optimizationError: null,
   optimizationMode: OptimizationMode.BALANCED,
   maxStores: 3,
   maxBudget: null,
@@ -554,126 +464,32 @@ export const useOptimizationStore = create<OptimizationState>()((set, get) => ({
   setMaxBudget: (budget: number | null) => set({ maxBudget: budget }),
 
   generatePlans: async (listId: string) => {
-    set({ isOptimizing: true });
+    set({ isOptimizing: true, optimizationError: null, plans: [], selectedPlan: null });
     try {
       const state = get();
       const items = useListStore.getState().items;
       const userLocation = useAuthStore.getState().user?.location;
 
       if (items.length === 0 || !userLocation) {
-        set({ isOptimizing: false });
+        set({ isOptimizing: false, optimizationError: 'No se puede generar un plan real: falta la lista o tu ubicación.' });
         return;
       }
 
-      // Try backend optimization first
-      try {
-        const result = await optimizeApi.run(listId, state.optimizationMode, userLocation);
-        const plan = toShoppingPlan(result, {
-          listId,
-          mode: state.optimizationMode,
-          userLocation,
-        });
-        set({
-          plans: [plan],
-          selectedPlan: plan,
-          isOptimizing: false,
-        });
-        return;
-      } catch (_backendErr) {
-        // Fall through to local optimization
+      const result = await optimizeApi.run(listId, state.optimizationMode, userLocation);
+      if (result.isMock === true) {
+        throw new Error('El servidor devolvió datos de demostración; se rechazaron y no se creó un plan.');
       }
-
-      // Offline fallback: local optimization engine
-      const stores = await retailDataProvider.getStoresNearby(
-        userLocation.latitude,
-        userLocation.longitude,
-        50,
-      );
-
-      if (stores.length === 0) {
-        set({ isOptimizing: false });
-        return;
-      }
-
-      set({ nearbyStores: stores });
-
-      const matchedProductIds = items
-        .filter((item) => item.matchedProductId !== null)
-        .map((item) => item.matchedProductId as string);
-
-      if (matchedProductIds.length === 0) {
-        set({ isOptimizing: false });
-        return;
-      }
-
-      const pricesMap = new Map<string, import('../domain/entities/Price').Price[]>();
-      const promotionsMap = new Map<string, import('../domain/entities/Promotion').Promotion[]>();
-      const inventoryMap = new Map<string, import('../domain/entities/Inventory').Inventory>();
-
-      for (const store of stores) {
-        const storePrices = await retailDataProvider.getPrices(store.id, matchedProductIds);
-        for (const price of storePrices) {
-          const key = `${store.id}:${price.storeProductId.split(':')[1] ?? ''}`;
-          const existing = pricesMap.get(key) ?? [];
-          existing.push(price);
-          pricesMap.set(key, existing);
-        }
-
-        const storePromotions = await retailDataProvider.getPromotions(store.id);
-        promotionsMap.set(store.id, storePromotions);
-
-        for (const productId of matchedProductIds) {
-          const storeProductKey = `${store.id}:${productId}`;
-          const inventory = await retailDataProvider.getInventory(storeProductKey);
-          if (inventory) {
-            inventoryMap.set(storeProductKey, inventory);
-          }
-        }
-      }
-
-      const vehicle = useSettingsStore.getState().vehicle;
-      const input: OptimizationInput = {
-        listId,
-        userId: useAuthStore.getState().user?.id ?? '',
-        items,
-        stores,
-        prices: pricesMap,
-        promotions: promotionsMap,
-        inventory: inventoryMap,
-        userLocation,
-        userPreferences: {
-          maxWalkingDistanceKm: 1,
-          preferredRetailerIds: [],
-          avoidedRetailerIds: [],
-          acceptedSubstitutionBrands: [],
-          hasMembership: useSettingsStore.getState().hasMembership,
-          hasCoupons: false,
-          acceptedCardBrands: useSettingsStore.getState().acceptedCardBrands,
-          vehicleFuelEfficiency: vehicle?.customEfficiency ?? null,
-          valueOfTimePerHour: useSettingsStore.getState().valueOfTimePerHour,
-        },
-        constraints: {
-          maxBudget: state.maxBudget ? Money.fromDecimal(state.maxBudget) : null,
-          maxTimeMinutes: null,
-          maxDistanceKm: null,
-          maxStores: state.maxStores,
-          maxDeviationKm: null,
-          allowedStoreIds: [],
-          excludedStoreIds: [],
-          requiredProductIds: [],
-        },
-        mode: state.optimizationMode,
-      };
-
-      const result = optimizationEngine.optimize(input);
-
+      const plan = toShoppingPlan(result, { listId, mode: state.optimizationMode, userLocation });
+      set({ plans: [plan], selectedPlan: plan, isOptimizing: false });
+    } catch (error) {
       set({
-        plans: result.plans,
-        selectedPlan: result.plans.length > 0 ? result.plans[0] : null,
+        plans: [],
+        selectedPlan: null,
         isOptimizing: false,
+        optimizationError: error instanceof Error
+          ? error.message
+          : 'No se pudo generar un plan real. Actualmente falta una integración verificada con tiendas.',
       });
-    } catch (_error) {
-      set({ isOptimizing: false });
     }
   },
 
@@ -834,6 +650,9 @@ interface VehicleData {
 }
 
 interface SettingsState {
+  profile: import('../infrastructure/api/apiClient').BackendPreferences | null;
+  profileLoadStatus: 'idle' | 'loading' | 'ready' | 'error';
+  profileLoadError: string | null;
   vehicle: VehicleData | null;
   vehicles: VehicleData[];
   valueOfTimePerHour: number | null;
@@ -848,11 +667,15 @@ interface SettingsState {
   setHasMembership: (value: boolean) => void;
   setAcceptedCardBrands: (brands: string[]) => void;
   loadFromBackend: () => Promise<void>;
+  saveProfile: (data: Partial<import('../infrastructure/api/apiClient').BackendPreferences> & { onboardingCompleted?: boolean }) => Promise<void>;
   syncVehicle: (data: Omit<VehicleData, 'id' | 'isDefault'>) => Promise<void>;
   loadVehicles: () => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
+  profile: null,
+  profileLoadStatus: 'idle',
+  profileLoadError: null,
   vehicle: null,
   vehicles: [],
   valueOfTimePerHour: null,
@@ -868,9 +691,13 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setAcceptedCardBrands: (brands) => set({ acceptedCardBrands: brands }),
 
   loadFromBackend: async () => {
+    set({ profileLoadStatus: 'loading', profileLoadError: null });
     try {
       const prefs = await preferencesApi.get();
       set({
+        profile: prefs,
+        profileLoadStatus: 'ready',
+        profileLoadError: null,
         optimizationMode: (prefs.optimizationMode as OptimizationMode) || OptimizationMode.BALANCED,
         maxBudget: prefs.maxBudgetCents ? prefs.maxBudgetCents / 100 : null,
         maxStores: prefs.maxStores,
@@ -881,15 +708,25 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
 
       // Also load vehicles
       await get().loadVehicles();
-    } catch {
-      // Backend unreachable — keep local settings
+    } catch (error) {
+      set({
+        profileLoadStatus: 'error',
+        profileLoadError: error instanceof Error
+          ? error.message
+          : 'No se pudo cargar tu perfil. Revisa tu conexión e inténtalo de nuevo.',
+      });
     }
   },
 
+  saveProfile: async (data) => {
+    set({ profileLoadError: null });
+    const profile = await preferencesApi.update(data);
+    set({ profile, profileLoadStatus: 'ready' });
+  },
+
   loadVehicles: async () => {
-    try {
-      const backendVehicles = await vehiclesApi.getAll();
-      const mapped: VehicleData[] = backendVehicles.map((v) => ({
+    const backendVehicles = await vehiclesApi.getAll();
+    const mapped: VehicleData[] = backendVehicles.map((v) => ({
         id: v.id,
         name: v.name,
         make: v.make ?? '',
@@ -898,27 +735,19 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         fuelType: v.fuelType,
         customEfficiency: v.customEfficiencyKmPerLiter,
         isDefault: v.isDefault,
-      }));
-      set({
-        vehicles: mapped,
-        vehicle: mapped.find((v) => v.isDefault) ?? mapped[0] ?? null,
-      });
-    } catch {
-      // Backend unreachable
-    }
+    }));
+    set({ vehicles: mapped, vehicle: mapped.find((v) => v.isDefault) ?? mapped[0] ?? null });
   },
 
   syncVehicle: async (data) => {
-    try {
-      // Try to save to backend
-      const backend = await vehiclesApi.create({
+    const backend = await vehiclesApi.create({
         name: data.name,
         fuelType: data.fuelType,
         make: data.make || undefined,
         model: data.model || undefined,
         year: data.year || undefined,
-      });
-      const newVehicle: VehicleData = {
+    });
+    const newVehicle: VehicleData = {
         id: backend.id,
         name: backend.name,
         make: backend.make ?? '',
@@ -927,13 +756,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         fuelType: backend.fuelType,
         customEfficiency: backend.customEfficiencyKmPerLiter,
         isDefault: backend.isDefault,
-      };
-      set({ vehicle: newVehicle });
-      await get().loadVehicles();
-    } catch {
-      // Offline: keep locally
-      set({ vehicle: { id: 'local_' + Date.now(), ...data, isDefault: true } });
-    }
+    };
+    set({ vehicle: newVehicle });
+    await get().loadVehicles();
   },
 }));
 

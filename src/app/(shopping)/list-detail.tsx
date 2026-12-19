@@ -4,11 +4,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Alert,
   TextInput,
   Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { colors, spacing, borderRadius, shadows, typography } from '../../config/theme';
@@ -70,7 +70,7 @@ const MATCH_COLORS: Record<MatchLevel, string> = {
 
 export default function ListDetailScreen() {
   const { t } = useLanguage();
-  const { currentList, items, updateItem, removeItem } = useListStore();
+  const { currentList, items, updateItem, removeItem, listError, parseList, isProcessing } = useListStore();
   const { generatePlans, isOptimizing } = useOptimizationStore();
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [editQuantity, setEditQuantity] = useState('');
@@ -115,23 +115,24 @@ export default function ListDetailScreen() {
     setEditNotes(item.notes);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!editingItem) return;
     const qty = parseFloat(editQuantity);
     if (!isNaN(qty) && qty > 0) {
-      updateItem(editingItem.id, {
+      await updateItem(editingItem.id, {
         quantity: qty,
         brand: editBrand || null,
         notes: editNotes,
       });
     }
+    if (useListStore.getState().listError) return;
     setEditingItem(null);
   };
 
   const handleRemoveItem = (itemId: string) => {
     Alert.alert('Eliminar producto', '¿Eliminar este producto de la lista?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => removeItem(itemId) },
+      { text: 'Eliminar', style: 'destructive', onPress: () => { void removeItem(itemId); } },
     ]);
   };
 
@@ -161,6 +162,8 @@ export default function ListDetailScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {listError && <Text style={{ color: colors.error, marginBottom: spacing.md }}>{listError}</Text>}
+        {currentList.status === ShoppingListStatus.DRAFT && <TouchableOpacity onPress={() => parseList(currentList.rawInput)} disabled={isProcessing}><Text style={{ color: colors.primary, marginBottom: spacing.md }}>{isProcessing ? 'Reintentando…' : 'Reintentar análisis'}</Text></TouchableOpacity>}
         {items.length === 0 ? (
           <View style={styles.emptyItems}>
             <Ionicons name="cart-outline" size={48} color={colors.textTertiary} />

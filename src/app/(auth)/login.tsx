@@ -4,7 +4,6 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   Alert,
@@ -16,9 +15,10 @@ import { colors, spacing, borderRadius, shadows, typography } from '../../config
 import { useAuthStore } from '../../stores/AppStore';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LocalizedText as Text } from '../../components/LocalizedText';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function LoginScreen() {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -28,7 +28,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert(t('Error'), t('Por favor ingresa email y contrasena'));
+      Alert.alert(t('Error'), t('Por favor ingresa email y contraseña'));
       return;
     }
     try {
@@ -40,16 +40,6 @@ export default function LoginScreen() {
       }
     } catch {
       // Error is handled by the store
-    }
-  };
-
-  const handleDemo = async () => {
-    try {
-      await login('demo@shopping.com', 'demo');
-      router.replace('/(tabs)');
-    } catch {
-      // Fallback: navigate anyway for demo
-      router.replace('/(tabs)');
     }
   };
 
@@ -66,12 +56,12 @@ export default function LoginScreen() {
               <Ionicons name="cart" size={32} color={colors.white} />
             </View>
             <Text style={styles.brandName}>SHYFTEX</Text>
-            <Text style={styles.brandTagline}>{t('Compra inteligente, precios reales')}</Text>
+              <Text style={styles.brandTagline}>{t('Compra inteligente, decisiones informadas')}</Text>
           </View>
 
           {/* Form */}
           <View style={styles.form}>
-            <Text style={styles.formTitle}>{t('Iniciar sesion')}</Text>
+            <Text style={styles.formTitle}>{t('Iniciar sesión')}</Text>
 
             <View style={[styles.inputRow, emailFocused && styles.inputRowFocused]}>
               <Ionicons
@@ -90,6 +80,8 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                textContentType="password"
+                accessibilityLabel="Contraseña"
               />
             </View>
 
@@ -101,7 +93,7 @@ export default function LoginScreen() {
               />
               <TextInput
                 style={styles.inputField}
-                placeholder={language === 'en' ? 'Password' : 'Contrasena'}
+                placeholder="Contraseña"
                 placeholderTextColor={colors.textTertiary}
                 value={password}
                 onChangeText={setPassword}
@@ -122,7 +114,7 @@ export default function LoginScreen() {
             </View>
 
             {error ? (
-              <View style={styles.errorBox}>
+              <View style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
                 <Ionicons name="alert-circle" size={16} color={colors.error} />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
@@ -147,16 +139,11 @@ export default function LoginScreen() {
             <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
               <Text style={styles.footerText}>
                 {t('No tienes cuenta? ')}
-                <Text style={styles.footerLink}>{t('Registrate')}</Text>
+                <Text style={styles.footerLink}>{t('Regístrate')}</Text>
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Demo */}
-          <TouchableOpacity style={styles.demoBtn} onPress={handleDemo} activeOpacity={0.7}>
-            <Ionicons name="play-circle-outline" size={16} color={colors.textSecondary} />
-            <Text style={styles.demoBtnText}>{t('Probar sin cuenta')}</Text>
-          </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -192,6 +179,7 @@ const styles = StyleSheet.create({
     ...shadows.md,
   },
   brandName: {
+    fontFamily: typography.fontFamily.display,
     fontSize: typography.fontSize.xxl,
     fontWeight: typography.fontWeight.bold,
     color: colors.textPrimary,
@@ -229,6 +217,7 @@ const styles = StyleSheet.create({
   },
   inputField: {
     flex: 1,
+    fontFamily: typography.fontFamily.regular,
     fontSize: typography.fontSize.md,
     color: colors.textPrimary,
   },
@@ -259,7 +248,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   loginBtnText: {
-    color: colors.white,
+    color: colors.textInverse,
     fontSize: typography.fontSize.lg,
     fontWeight: typography.fontWeight.semibold,
   },
@@ -275,20 +264,5 @@ const styles = StyleSheet.create({
   footerLink: {
     color: colors.primary,
     fontWeight: typography.fontWeight.semibold,
-  },
-  // Demo
-  demoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceHover,
-  },
-  demoBtnText: {
-    fontSize: typography.fontSize.sm,
-    color: colors.textSecondary,
-    fontWeight: typography.fontWeight.medium,
   },
 });

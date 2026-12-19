@@ -320,6 +320,12 @@ export interface BackendPreferences {
   valueOfTimePerHour: number | null;
   currency: string;
   language: string;
+  homeCountry: string | null;
+  homeCity: string | null;
+  homeLatitude: number | null;
+  homeLongitude: number | null;
+  transportMode: 'UNSET' | 'CAR' | 'PUBLIC' | 'TAXI' | 'WALK' | 'BIKE' | 'OTHER';
+  onboardingCompletedAt: string | null;
 }
 
 export interface BackendSubscription {
@@ -380,6 +386,15 @@ export const listsApi = {
 
   parse(id: string) {
     return authedApi<BackendParseResult>(`/api/v1/lists/${id}/parse`, { method: 'POST' });
+  },
+  createItem(listId: string, data: Partial<BackendListItem> & { rawInput: string }) {
+    return authedApi<BackendListItem>(`/api/v1/lists/${listId}/items`, { method: 'POST', body: data });
+  },
+  updateItem(itemId: string, data: Partial<BackendListItem>) {
+    return authedApi<BackendListItem>(`/api/v1/items/${itemId}`, { method: 'PUT', body: data });
+  },
+  deleteItem(itemId: string) {
+    return authedApi<{ deleted: boolean }>(`/api/v1/items/${itemId}`, { method: 'DELETE' });
   },
 };
 
@@ -448,7 +463,14 @@ export const vehiclesApi = {
     return authedApi<BackendVehicle[]>('/api/v1/vehicles');
   },
 
-  create(data: { name: string; fuelType: string; make?: string; model?: string; year?: number }) {
+  create(data: {
+    name: string;
+    fuelType: string;
+    make?: string;
+    model?: string;
+    year?: number;
+    customEfficiencyKmPerLiter?: number | null;
+  }) {
     return authedApi<BackendVehicle>('/api/v1/vehicles', { method: 'POST', body: data });
   },
 
@@ -466,7 +488,7 @@ export const preferencesApi = {
     return authedApi<BackendPreferences>('/api/v1/preferences');
   },
 
-  update(data: Partial<BackendPreferences>) {
+  update(data: Partial<BackendPreferences> & { onboardingCompleted?: boolean }) {
     return authedApi<BackendPreferences>('/api/v1/preferences', { method: 'PUT', body: data });
   },
 };

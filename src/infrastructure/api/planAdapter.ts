@@ -51,7 +51,6 @@ const CENTS_PER_UNIT = 100;
 const DEFAULT_MINUTES_PER_STORE = 15;
 
 /** Fallback coordinates (Mexico City) when neither backend nor caller supplies a location. */
-const FALLBACK_LOCATION = { latitude: 19.4326, longitude: -99.1332 } as const;
 
 /** Plan time-to-live in minutes. */
 const PLAN_TTL_MINUTES = 30;
@@ -162,8 +161,8 @@ export interface NormalizedPlanStore {
   storeName: string;
   retailerName: string;
   address: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   distanceKm: number;
   productCostCents: number;
   transportCostCents: number;
@@ -277,7 +276,7 @@ export function normalizePlanItem(raw: RawPlanItem): NormalizedPlanItem {
 
 function normalizePlanStore(
   raw: RawPlanStore,
-  fallbackLocation: { latitude: number; longitude: number },
+  fallbackLocation: { latitude: number; longitude: number } | undefined,
 ): NormalizedPlanStore {
   const items = Array.isArray(raw.items) ? raw.items.map(normalizePlanItem) : [];
   const storeId = firstText([raw.storeId, raw.id], '');
@@ -290,8 +289,8 @@ function normalizePlanStore(
     storeName,
     retailerName,
     address: firstText([raw.address], ''),
-    latitude: toFiniteNumber(raw.latitude, fallbackLocation.latitude),
-    longitude: toFiniteNumber(raw.longitude, fallbackLocation.longitude),
+    latitude: optionalFiniteNumber(raw.latitude) ?? fallbackLocation?.latitude ?? null,
+    longitude: optionalFiniteNumber(raw.longitude) ?? fallbackLocation?.longitude ?? null,
     distanceKm: toFiniteNumber(raw.distanceKm, 0),
     productCostCents: toCents(firstNumber([raw.productCostCents])) || derivedProductCost,
     transportCostCents: toCents(firstNumber([raw.transportCostCents])),
@@ -299,6 +298,10 @@ function normalizePlanStore(
     promos: toStringList(raw.promos),
     store: { id: storeId, name: storeName, retailerName },
   };
+}
+
+function optionalFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 // ─── Plan normalization ───
@@ -314,7 +317,7 @@ export function normalizePlanResult(
   raw: RawPlanResult,
   options: NormalizeOptions,
 ): NormalizedPlanResult {
-  const fallbackLocation = options.userLocation ?? FALLBACK_LOCATION;
+  const fallbackLocation = options.userLocation;
   const summary: RawPlanSummary = raw.summary ?? {};
 
   const stores = Array.isArray(raw.stores)
@@ -445,9 +448,9 @@ function toStoreStop(store: NormalizedPlanStore): PlanStoreStop {
 
 function toRoute(
   stores: NormalizedPlanStore[],
-  fallback: { latitude: number; longitude: number },
+  fallback: { latitude: number; longitude: number } | undefined,
 ): PlanRouteStop[] {
-  const home: PlanRouteStop = {
+  const home: PlanRouteStop | null = fallback ? {
     order: 0,
     type: 'HOME',
     storeId: null,
@@ -457,7 +460,7 @@ function toRoute(
     address: 'Home',
     estimatedArrivalMinutes: 0,
     distanceFromPreviousKm: 0,
-  };
+  } : null;
 
   const stops: PlanRouteStop[] = stores.map((store, index) => ({
     order: index + 1,
@@ -471,13 +474,13 @@ function toRoute(
     distanceFromPreviousKm: store.distanceKm,
   }));
 
-  return [home, ...stops];
+  return home ? [home, ...stops] : stops;
 }
 
 /** Map a wire payload straight to the domain entity. */
 export function toShoppingPlan(raw: RawPlanResult, options: NormalizeOptions): ShoppingPlan {
   const normalized = normalizePlanResult(raw, options);
-  const fallbackLocation = options.userLocation ?? FALLBACK_LOCATION;
+  const fallbackLocation = options.userLocation;
 
   const explanations: PlanExplanation[] = [
     {

@@ -2,10 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { v4 as uuid } from 'uuid';
 import { db } from '../services/database.js';
-import { formatResponse, formatError, ConflictError, UnauthorizedError, NotFoundError } from '../utils/errors.js';
+import { formatResponse, formatError, ConflictError, UnauthorizedError, NotFoundError, ValidationError } from '../utils/errors.js';
 import type { JwtPayload } from '../middleware/auth.js';
 import { authenticate } from '../middleware/auth.js';
-import { validateBody, schemas } from '../middleware/validation.js';
+import { validateBody, schemas, registerMessages } from '../middleware/validation.js';
+import { findPasswordPolicyViolations } from '../utils/passwordPolicy.js';
 
 /**
  * A real bcrypt cost-12 hash of a value nobody can supply, used purely to burn
@@ -23,7 +24,7 @@ const DUMMY_HASH = '$2b$12$QYd3S5Agx.C1z7wYcGWyX.qmQabyRGgKduQK9FkNfHyO0zlbNdEk2
 
 export default async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/auth/register', {
-    preHandler: [validateBody(schemas.register)],
+    preHandler: [validateBody(schemas.register, registerMessages)],
   }, async (request, reply) => {
     try {
       const { email, password, name } = request.body as {
@@ -32,9 +33,20 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
         name: string;
       };
 
+      // The `preHandler` already rejects this with a 400. Repeated here on
+      // purpose: this is the security boundary and should not depend on the
+      // schema still declaring `passwordPolicy` three months from now.
+      const policyViolations = findPasswordPolicyViolations(password);
+      if (policyViolations.length > 0) {
+        throw new ValidationError('Contraseña débil', policyViolations.map((violation) => ({
+          field: 'body.password',
+          message: violation.message,
+        })));
+      }
+
       const existing = await db.users.findByEmail(email);
       if (existing) {
-        throw new ConflictError('An account with this email already exists');
+        throw new ConflictError('Ya existe una cuenta con este correo.');
       }
 
       const passwordHash = await bcrypt.hash(password, 12);
@@ -59,6 +71,9 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       if (error instanceof ConflictError) {
         return reply.status(409).send(formatError(error));
       }
+      if (error instanceof ValidationError) {
+        return reply.status(400).send(formatError(error));
+      }
       return reply.status(500).send(formatError(error));
     }
   });
@@ -75,7 +90,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       // time cannot be used to enumerate registered emails.
       const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
       if (!user || !valid) {
-        throw new UnauthorizedError('Invalid email or password');
+        throw new UnauthorizedError('Correo o contraseña incorrectos.');
       }
 
       const tokenPayload: JwtPayload = { id: user.id, email: user.email, name: user.name };

@@ -1,10 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../services/database.js';
-import { formatResponse, formatError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { formatError, NotFoundError, ValidationError, AppError } from '../utils/errors.js';
 import { authenticate } from '../middleware/auth.js';
 import { validateBody, schemas } from '../middleware/validation.js';
-import { recordOptimizationUsage } from '../services/subscription.js';
-import type { OptimizationMode } from '../types.js';
 
 export default async function optimizeRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/optimize', {
@@ -13,7 +11,7 @@ export default async function optimizeRoutes(app: FastifyInstance): Promise<void
     try {
       const body = request.body as {
         listId: string;
-        mode: OptimizationMode;
+        mode: string;
         userLocation?: { latitude: number; longitude: number };
         constraints?: {
           maxBudget?: number | null;
@@ -25,7 +23,7 @@ export default async function optimizeRoutes(app: FastifyInstance): Promise<void
         };
       };
 
-      const { listId, mode } = body;
+      const { listId } = body;
 
       const list = await db.lists.findById(listId);
       if (!list) {
@@ -41,63 +39,20 @@ export default async function optimizeRoutes(app: FastifyInstance): Promise<void
         }));
       }
 
-      const items = await db.items.findByList(listId);
-      if (items.length === 0) {
-        throw new ValidationError('List has no items to optimize');
-      }
-
-      const userLat = body.userLocation?.latitude ?? 19.4326;
-      const userLng = body.userLocation?.longitude ?? -99.1332;
-      const nearbyStores = await db.stores.findNearby(userLat, userLng, 15);
-
-      const result = {
-        planId: `plan_${Date.now()}`,
-        listId,
-        mode,
-        status: 'COMPLETED',
-        stores: nearbyStores.map((store) => ({
-          storeId: store.id,
-          retailerName: store.retailerName,
-          storeName: store.name,
-          address: `${store.address}, ${store.city}, ${store.state}`,
-          items: items.slice(0, 2).map((item) => ({
-            itemId: item.id,
-            productName: item.normalizedName ?? item.rawInput,
-            quantity: item.quantity,
-            unit: item.unit,
-            estimatedPrice: Math.round(Math.random() * 10000) / 100,
-            currency: 'MXN',
-          })),
-        })),
-        summary: {
-          totalItems: items.length,
-          storesToVisit: Math.min(nearbyStores.length, 3),
-          estimatedTotal: Math.round(Math.random() * 50000) / 100,
-          currency: 'MXN',
-          estimatedSavings: Math.round(Math.random() * 5000) / 100,
-        },
-        warnings: [
-          'Prices are estimated from mock data and may not reflect actual store prices.',
-          'Product availability is not guaranteed.',
-        ],
-        isMock: true,
-        createdAt: new Date().toISOString(),
-      };
-
-      await db.lists.update(listId, {
-        status: 'OPTIMIZED',
-        lastOptimizedAt: new Date(),
-      });
-
-      await recordOptimizationUsage(request.userId);
-
-      return reply.send(formatResponse(result));
+      throw new AppError(
+        'DATA_UNAVAILABLE',
+        'No se puede generar un plan real: aún no hay integración verificada con tiendas para consultar precios, disponibilidad ni rutas. La lista no fue modificada ni se consumió uso. Integra una fuente verificada de tiendas y precios para habilitar esta función.',
+        503,
+      );
     } catch (error) {
       if (error instanceof NotFoundError) {
         return reply.status(404).send(formatError(error));
       }
       if (error instanceof ValidationError) {
         return reply.status(400).send(formatError(error));
+      }
+      if (error instanceof AppError) {
+        return reply.status(error.statusCode).send(formatError(error));
       }
       return reply.status(500).send(formatError(error));
     }

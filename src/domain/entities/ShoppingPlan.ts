@@ -46,8 +46,8 @@ export interface PlanStoreStop {
   storeName: string;
   retailerName: string;
   address: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   productCost: Money;
   transportCost: Money;
   items: PlanItem[];
@@ -83,8 +83,8 @@ export interface PlanRouteStop {
   type: 'HOME' | 'STORE' | 'FUEL_STATION';
   storeId: string | null;
   storeName: string | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   address: string;
   estimatedArrivalMinutes: number;
   distanceFromPreviousKm: number;

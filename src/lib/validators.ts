@@ -3,6 +3,8 @@
  * Validation and sanitization utilities for user input.
  */
 
+import { isPasswordCompliant } from './passwordPolicy';
+
 /**
  * Validate email format.
  */
@@ -13,14 +15,14 @@ export function isValidEmail(email: string): boolean {
 
 /**
  * Validate password strength.
- * Requirements: min 8 chars, at least 1 uppercase, 1 lowercase, 1 number.
+ *
+ * Delegates to the shared policy in `passwordPolicy.ts` so the client cannot
+ * drift from `server/src/utils/passwordPolicy.ts`. This function used to apply a
+ * different rule (uppercase + lowercase + digit, no special character), which
+ * let the app accept passwords the server would have to reject.
  */
 export function isValidPassword(password: string): boolean {
-  if (password.length < 8) return false;
-  if (!/[A-Z]/.test(password)) return false;
-  if (!/[a-z]/.test(password)) return false;
-  if (!/[0-9]/.test(password)) return false;
-  return true;
+  return isPasswordCompliant(password);
 }
 
 /**

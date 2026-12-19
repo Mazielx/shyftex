@@ -5,7 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,16 +13,19 @@ import { colors, spacing, borderRadius, shadows, typography } from '../../config
 import { useListStore } from '../../stores/AppStore';
 import { LocalizedText as Text } from '../../components/LocalizedText';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function CreateListScreen() {
   const { t } = useLanguage();
   const [inputText, setInputText] = useState('');
-  const { parseList, isProcessing } = useListStore();
+  const { parseList, isProcessing, listError, currentList } = useListStore();
 
   const handleParse = async () => {
     if (!inputText.trim()) return;
     await parseList(inputText);
-    router.push('/(shopping)/review-list');
+    const state = useListStore.getState();
+    if (!state.listError) router.push('/(shopping)/review-list');
+    else if (state.currentList) router.push('/(shopping)/list-detail');
   };
 
   return (
@@ -40,6 +42,7 @@ export default function CreateListScreen() {
         <Text style={styles.subtitle}>
           Escribe los productos que necesitas. Sé lo más específico posible.
         </Text>
+        {listError && <Text style={{ color: colors.error, marginBottom: spacing.md }}>{listError}{currentList?.status === 'DRAFT' ? ' Tu borrador se guardó; puedes reintentar el análisis desde la lista.' : ''}</Text>}
 
         <View style={styles.inputContainer}>
           <TextInput
@@ -94,7 +97,7 @@ export default function CreateListScreen() {
         <View style={styles.methodsSection}>
           <Text style={styles.methodsTitle}>Otras formas de crear tu lista:</Text>
           <View style={styles.methodsRow}>
-            <MethodButton icon="camera" label="Foto" onPress={() => {}} disabled />
+            <MethodButton icon="camera" label="Integración OCR no configurada" onPress={() => {}} disabled />
             <MethodButton icon="mic" label="Voz" onPress={() => {}} disabled />
             <MethodButton icon="barcode" label="Código" onPress={() => {}} disabled />
             <MethodButton icon="document" label="Archivo" onPress={() => {}} disabled />
@@ -114,10 +117,10 @@ export default function CreateListScreen() {
           activeOpacity={0.8}
         >
           {isProcessing ? (
-            <ActivityIndicator color={colors.white} />
+            <ActivityIndicator color={colors.textInverse} />
           ) : (
             <>
-              <Ionicons name="sparkles" size={20} color={colors.white} />
+              <Ionicons name="sparkles" size={20} color={colors.textInverse} />
               <Text style={styles.parseButtonText}>Analizar mi lista</Text>
             </>
           )}
@@ -208,6 +211,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   textInput: {
+    fontFamily: typography.fontFamily.regular,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.sm,
@@ -335,7 +339,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textTertiary,
   },
   parseButtonText: {
-    color: colors.white,
+    color: colors.textInverse,
     fontSize: typography.fontSize.lg,
     fontWeight: typography.fontWeight.semibold,
   },

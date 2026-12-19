@@ -253,6 +253,12 @@ export interface UserPreferencesRecord {
   dietaryRestrictions: string[];
   currency: string;
   language: string;
+  homeCountry: string | null;
+  homeCity: string | null;
+  homeLatitude: number | null;
+  homeLongitude: number | null;
+  transportMode: 'UNSET' | 'CAR' | 'PUBLIC' | 'TAXI' | 'WALK' | 'BIKE' | 'OTHER';
+  onboardingCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

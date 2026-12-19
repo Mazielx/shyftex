@@ -4,10 +4,8 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,29 +14,66 @@ import { colors, spacing, borderRadius, shadows, typography } from '../../config
 import { useAuthStore } from '../../stores/AppStore';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LocalizedText as Text } from '../../components/LocalizedText';
+import { isValidEmail } from '../../lib/validators';
+import {
+  checkPasswordRequirements,
+  doPasswordsMatch,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_SPECIAL_CHARACTERS,
+} from '../../lib/passwordPolicy';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function RegisterScreen() {
   const { t } = useLanguage();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [nameFocused, setNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const [confirmPasswordFocused, setConfirmPasswordFocused] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const { register, isLoading, error } = useAuthStore();
 
+  // Recomputed on every keystroke: the ✓/✗ track what has been typed so far.
+  const requirements = checkPasswordRequirements(password);
+  const passwordCompliant = requirements.every((requirement) => requirement.satisfied);
+  const passwordsMatch = doPasswordsMatch(password, confirmPassword);
+  const emailValid = isValidEmail(email);
+  const namePresent = name.trim().length > 0;
+
+  // The button stays disabled until the whole form is coherent, so the user can
+  // never submit something the server is about to reject.
+  const canSubmit = namePresent && emailValid && passwordCompliant && passwordsMatch && !isLoading;
+
   const handleRegister = async () => {
-    if (!name.trim() || !email.trim() || !password.trim()) {
-      Alert.alert(t('Error'), t('Completa todos los campos'));
+    if (!namePresent) {
+      setFormError('Escribe tu nombre.');
       return;
     }
-    if (password.length < 6) {
-      Alert.alert(t('Error'), t('La contrasena debe tener al menos 6 caracteres'));
+    if (!email.trim()) {
+      setFormError('Escribe tu correo.');
       return;
     }
+    if (!emailValid) {
+      setFormError('El correo no tiene un formato válido. Revisa que tenga algo como tu@email.com');
+      return;
+    }
+    if (!passwordCompliant) {
+      setFormError('La contraseña no cumple todos los requisitos.');
+      return;
+    }
+    if (!passwordsMatch) {
+      setFormError('Las dos contraseñas no coinciden.');
+      return;
+    }
+    setFormError(null);
     try {
-      await register(email.trim(), password, name.trim());
+      // `confirmPassword` never travels: it only lives on this screen.
+      await register(email.trim().toLowerCase(), password, name.trim());
       const { isAuthenticated } = useAuthStore.getState();
       if (isAuthenticated) {
         router.replace('/(tabs)');
@@ -117,17 +152,26 @@ export default function RegisterScreen() {
               />
               <TextInput
                 style={styles.inputField}
-                placeholder={t('Minimo 6 caracteres')}
+                placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
                 placeholderTextColor={colors.textTertiary}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  setFormError(null);
+                }}
                 onFocus={() => setPasswordFocused(true)}
                 onBlur={() => setPasswordFocused(false)}
                 secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="newPassword"
+                accessibilityLabel="Contraseña"
               />
               <TouchableOpacity
                 onPress={() => setShowPassword(!showPassword)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               >
                 <Ionicons
                   name={showPassword ? 'eye-off-outline' : 'eye-outline'}
@@ -137,18 +181,105 @@ export default function RegisterScreen() {
               </TouchableOpacity>
             </View>
 
-            {error ? (
-              <View style={styles.errorBox}>
+            <View style={[styles.inputRow, confirmPasswordFocused && styles.inputRowFocused]}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={confirmPasswordFocused ? colors.primary : colors.textTertiary}
+              />
+              <TextInput
+                style={styles.inputField}
+                placeholder="Repite tu contraseña"
+                placeholderTextColor={colors.textTertiary}
+                value={confirmPassword}
+                onChangeText={(text) => {
+                  setConfirmPassword(text);
+                  setFormError(null);
+                }}
+                onFocus={() => setConfirmPasswordFocused(true)}
+                onBlur={() => setConfirmPasswordFocused(false)}
+                secureTextEntry={!showConfirmPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="newPassword"
+                accessibilityLabel="Confirmar contraseña"
+              />
+              <TouchableOpacity
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showConfirmPassword
+                    ? 'Ocultar confirmación de contraseña'
+                    : 'Mostrar confirmación de contraseña'
+                }
+              >
+                <Ionicons
+                  name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={18}
+                  color={colors.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {/* Live requirements: re-evaluated on every keystroke. */}
+            <View style={styles.requirements} accessibilityLiveRegion="polite">
+              {requirements.map((requirement) => (
+                <View
+                  key={requirement.id}
+                  style={styles.requirementRow}
+                  accessibilityState={{ checked: requirement.satisfied }}
+                >
+                  <Text
+                    style={[
+                      styles.requirementIcon,
+                      requirement.satisfied ? styles.requirementMet : styles.requirementUnmet,
+                    ]}
+                  >
+                    {requirement.satisfied ? '✓' : '✗'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.requirementText,
+                      requirement.satisfied
+                        ? styles.requirementTextMet
+                        : styles.requirementTextUnmet,
+                    ]}
+                  >
+                    {requirement.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <Text style={styles.specialHint}>
+              {`Caracteres especiales: ${PASSWORD_SPECIAL_CHARACTERS}`}
+            </Text>
+
+            {confirmPassword.length > 0 && !passwordsMatch ? (
+              <Text style={styles.mismatchHint} accessibilityLiveRegion="polite">
+                Las dos contraseñas no coinciden
+              </Text>
+            ) : null}
+
+            {formError || error ? (
+              <View
+                style={styles.errorBox}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
                 <Ionicons name="alert-circle" size={16} color={colors.error} />
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={styles.errorText}>{formError ?? error}</Text>
               </View>
             ) : null}
 
             <TouchableOpacity
-              style={[styles.registerBtn, isLoading && styles.registerBtnDisabled]}
+              style={[styles.registerBtn, !canSubmit && styles.registerBtnDisabled]}
               onPress={handleRegister}
-              disabled={isLoading}
+              disabled={!canSubmit}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canSubmit }}
             >
               {isLoading ? (
                 <ActivityIndicator color={colors.white} size="small" />
@@ -163,7 +294,7 @@ export default function RegisterScreen() {
             <TouchableOpacity onPress={() => router.back()}>
               <Text style={styles.footerText}>
                 {t('Ya tienes cuenta? ')}
-                <Text style={styles.footerLink}>{t('Inicia sesion')}</Text>
+                <Text style={styles.footerLink}>{t('Inicia sesión')}</Text>
               </Text>
             </TouchableOpacity>
           </View>
@@ -199,6 +330,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xxxl,
   },
   title: {
+    fontFamily: typography.fontFamily.display,
     fontSize: typography.fontSize.xxxl,
     fontWeight: typography.fontWeight.bold,
     color: colors.textPrimary,
@@ -229,8 +361,50 @@ const styles = StyleSheet.create({
   },
   inputField: {
     flex: 1,
+    fontFamily: typography.fontFamily.regular,
     fontSize: typography.fontSize.md,
     color: colors.textPrimary,
+  },
+  requirements: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+    gap: 6,
+  },
+  requirementRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  requirementIcon: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    width: 14,
+  },
+  requirementMet: {
+    color: colors.success,
+  },
+  requirementUnmet: {
+    color: colors.error,
+  },
+  requirementText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
+  },
+  requirementTextMet: {
+    color: colors.textSecondary,
+  },
+  requirementTextUnmet: {
+    color: colors.textTertiary,
+  },
+  specialHint: {
+    fontSize: typography.fontSize.xs,
+    color: colors.textTertiary,
+    marginBottom: spacing.md,
+  },
+  mismatchHint: {
+    fontSize: typography.fontSize.sm,
+    color: colors.error,
+    marginBottom: spacing.sm,
   },
   errorBox: {
     flexDirection: 'row',
@@ -256,10 +430,10 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   registerBtnDisabled: {
-    opacity: 0.6,
+    opacity: 0.45,
   },
   registerBtnText: {
-    color: colors.white,
+    color: colors.textInverse,
     fontSize: typography.fontSize.lg,
     fontWeight: typography.fontWeight.semibold,
   },

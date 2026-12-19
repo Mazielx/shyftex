@@ -280,14 +280,14 @@ describe('normalizePlanResult — degenerate payloads', () => {
     expect(normalized.stores[0].items[0].unitPriceCents).toBe(0);
   });
 
-  it('falls back to CDMX coordinates when no location is available anywhere', () => {
+  it('does not invent coordinates when none are available', () => {
     const normalized = normalizePlanResult(
       { stores: [{ storeId: 's', storeName: 'S' }] },
       { listId: 'list_noloc' },
     );
 
-    expect(normalized.stores[0].latitude).toBe(19.4326);
-    expect(normalized.stores[0].longitude).toBe(-99.1332);
+    expect(normalized.stores[0].latitude).toBeNull();
+    expect(normalized.stores[0].longitude).toBeNull();
   });
 
   it('treats an unmarked payload as mock data rather than real (AGENTS.md rule 10)', () => {
@@ -356,6 +356,6 @@ describe('toShoppingPlan', () => {
 
     expect(plan.storeStops).toHaveLength(0);
     expect(plan.totalProductCost.isZero()).toBe(true);
-    expect(plan.route).toHaveLength(1);
+    expect(plan.route).toHaveLength(0);
   });
 });

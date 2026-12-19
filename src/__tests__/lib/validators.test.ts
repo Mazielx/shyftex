@@ -30,27 +30,46 @@ describe('isValidEmail', () => {
 });
 
 describe('isValidPassword', () => {
-  it('should accept strong passwords', () => {
-    expect(isValidPassword('Password1')).toBe(true);
-    expect(isValidPassword('MyStr0ngPass')).toBe(true);
-    expect(isValidPassword('Abcdefg1')).toBe(true);
+  // `isValidPassword` no longer defines its own policy: it delegates to
+  // `passwordPolicy` so the client cannot drift from the server. These
+  // expectations are the shared policy's; the per-rule detail lives in
+  // `passwordPolicy.test.ts`.
+  it('should accept compliant passwords', () => {
+    expect(isValidPassword('Clave1!x')).toBe(true);
+    expect(isValidPassword('Futbol2026$')).toBe(true);
+    expect(isValidPassword('aB3$aB3$')).toBe(true);
   });
 
   it('should reject short passwords', () => {
     expect(isValidPassword('Ab1')).toBe(false);
-    expect(isValidPassword('Pass1')).toBe(false);
+    expect(isValidPassword('Aa1!aaa')).toBe(false); // 7 caracteres
   });
 
-  it('should reject passwords without uppercase', () => {
-    expect(isValidPassword('lowercase1')).toBe(false);
-  });
-
-  it('should reject passwords without lowercase', () => {
-    expect(isValidPassword('UPPERCASE1')).toBe(false);
-  });
-
-  it('should reject passwords without numbers', () => {
+  it('should reject passwords without a number', () => {
     expect(isValidPassword('NoNumbers')).toBe(false);
+    expect(isValidPassword('Futbol2026')).toBe(false);
+  });
+
+  it('should reject passwords without a special character', () => {
+    // This used to pass: the old policy asked for uppercase and a digit, not a
+    // special character.
+    expect(isValidPassword('Password1')).toBe(false);
+    expect(isValidPassword('Abcdefg1')).toBe(false);
+  });
+
+  it('should reject passwords containing spaces', () => {
+    expect(isValidPassword('Clave 1!')).toBe(false);
+    expect(isValidPassword('Clave\t1!')).toBe(false);
+  });
+
+  it('should no longer require uppercase or lowercase', () => {
+    // La política compartida no pide variación de mayúsculas.
+    expect(isValidPassword('aaaaaaa1!')).toBe(true);
+    expect(isValidPassword('AAAAAAA1!')).toBe(true);
+  });
+
+  it('should reject an empty password', () => {
+    expect(isValidPassword('')).toBe(false);
   });
 });
 

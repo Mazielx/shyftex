@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -111,7 +112,7 @@ function ListCard({ list }: { list: ShoppingList }) {
 }
 
 export default function ListsScreen() {
-  const { lists } = useListStore();
+  const { lists, listError, isLoading, loadLists } = useListStore();
 
   return (
     <SafeAreaView style={commonStyles.screenContainer}>
@@ -121,6 +122,9 @@ export default function ListsScreen() {
           {lists.length} {lists.length === 1 ? 'lista' : 'listas'}
         </Text>
       </View>
+
+      {listError && <TouchableOpacity onPress={() => { void loadLists(); }} style={{ padding: spacing.md }}><Text style={{ color: colors.error }}>{listError} · Toca para reintentar</Text></TouchableOpacity>}
+      {isLoading && <Text style={{ padding: spacing.md, color: colors.textSecondary }}>Cargando listas…</Text>}
 
       {lists.length === 0 ? (
         <EmptyState />

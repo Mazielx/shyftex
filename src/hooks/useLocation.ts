@@ -1,12 +1,11 @@
 /**
  * useLocation hook.
  *
- * Automatically requests and manages user location after authentication.
- * Updates the auth store with real coordinates from expo-location.
- * Falls back to CDMX defaults if permission denied.
+ * Reads location only on explicit user action and never requests permission
+ * automatically.
  */
 
-import { useEffect, useState, useRef } from 'react';
+import { useState } from 'react';
 import { useAuthStore } from '../stores/AppStore';
 import {
   getSmartLocation,
@@ -32,8 +31,6 @@ export function useLocation(enabled = true): UseLocationReturn {
   const [hasPermission, setHasPermission] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const initialized = useRef(false);
-
   const { setLocation: setUserLocation } = useAuthStore();
 
   const refreshLocation = async () => {
@@ -45,6 +42,12 @@ export function useLocation(enabled = true): UseLocationReturn {
       const granted = await hasLocationPermission();
       setHasPermission(granted);
 
+      if (!granted) {
+        setLocation(null);
+        setUserLocation(null);
+        setError('Ubicación no disponible: no hay permiso concedido.');
+        return;
+      }
       const coords = await getSmartLocation();
       setLocation(coords);
 
@@ -57,13 +60,6 @@ export function useLocation(enabled = true): UseLocationReturn {
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (enabled && !initialized.current) {
-      initialized.current = true;
-      refreshLocation();
-    }
-  }, [enabled]);
 
   return {
     location,

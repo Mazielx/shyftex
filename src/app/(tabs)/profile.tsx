@@ -1,19 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { colors, spacing, borderRadius, shadows, typography, commonStyles } from '../../config/theme';
 import { useAuthStore, useSettingsStore } from '../../stores/AppStore';
-import { useLocation } from '../../hooks/useLocation';
 import { LocalizedText as Text } from '../../components/LocalizedText';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatSelectionPath, resolveStoredLocation } from '../../services/locations';
 
 const ICON_BG_SIZE = 34;
 
@@ -68,7 +68,6 @@ export default function ProfileScreen() {
   const { t } = useLanguage();
   const { user, logout } = useAuthStore();
   const settings = useSettingsStore();
-  const { location, hasPermission, refreshLocation } = useLocation();
 
   const handleLogout = () => {
     Alert.alert(t('Cerrar sesión'), t('¿Estás seguro de que quieres cerrar sesión?'), [
@@ -99,11 +98,25 @@ export default function ProfileScreen() {
       ? settings.acceptedCardBrands.join(', ')
       : 'Ninguna';
 
-  const locationText = location
-    ? `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`
-    : hasPermission
-      ? 'Obteniendo...'
-      : 'Sin permiso';
+  // `homeCountry` / `homeCity` hold official codes, so the label is resolved
+  // against the location dataset instead of printing the raw values.
+  const [homeLocationText, setHomeLocationText] = useState('No configurada');
+  useEffect(() => {
+    let active = true;
+    void resolveStoredLocation(
+      settings.profile?.homeCountry ?? null,
+      settings.profile?.homeCity ?? null,
+    ).then((stored) => {
+      if (!active) return;
+      if (stored.resolved) setHomeLocationText(formatSelectionPath(stored.selection));
+      else if (stored.rawCountry && stored.rawCountry.length <= 3)
+        setHomeLocationText(`${stored.rawCountry} (selección sin resolver)`);
+      else setHomeLocationText(stored.rawCity ?? 'No configurada');
+    });
+    return () => {
+      active = false;
+    };
+  }, [settings.profile?.homeCountry, settings.profile?.homeCity]);
 
   return (
     <SafeAreaView style={commonStyles.screenContainer}>
@@ -125,17 +138,18 @@ export default function ProfileScreen() {
         {/* Transporte */}
         <Text style={styles.sectionTitle}>Transporte</Text>
         <SettingsGroup>
+          <SettingsItem icon="home" label="Ubicación habitual" value={homeLocationText} onPress={() => router.push('/(settings)/home-profile')} />
           <SettingsItem
             icon="car"
             label="Mi vehículo"
             value={vehicleText}
-            onPress={() => router.push('/(settings)/vehicle')}
+            onPress={() => router.push('/(settings)/vehicle-picker')}
           />
           <SettingsItem
             icon="time-outline"
             label="Valor del tiempo"
             value={timeValueText}
-            onPress={() => {}}
+            onPress={() => Alert.alert('No configurado', 'La configuración del valor del tiempo aún no está disponible.')}
             last
           />
         </SettingsGroup>
@@ -153,7 +167,7 @@ export default function ProfileScreen() {
             icon="wallet"
             label="Tarjetas aceptadas"
             value={cardsText}
-            onPress={() => {}}
+            onPress={() => Alert.alert('No configurado', 'La edición de tarjetas aceptadas aún no está disponible.')}
             last
           />
         </SettingsGroup>
@@ -169,25 +183,22 @@ export default function ProfileScreen() {
           />
           <SettingsItem
             icon="location"
-            label="Ubicación"
-            value={locationText}
+            label="Origen temporal de compra"
+            value="Aún no disponible; no cambia la ubicación habitual"
             iconColor={colors.info}
             iconBg={colors.infoLight}
-            onPress={() => {
-              refreshLocation();
-            }}
-            showChevron={false}
+            onPress={() => Alert.alert('Origen temporal', 'El origen temporal para una compra todavía no está disponible. Tu ubicación habitual permanece sin cambios.')}
           />
           <SettingsItem
             icon="notifications-outline"
             label="Notificaciones"
             value="Configurar"
-            onPress={() => {}}
+            onPress={() => Alert.alert('No configurado', 'Las notificaciones aún no están configuradas.')}
           />
           <SettingsItem
             icon="lock-closed"
             label="Privacidad"
-            onPress={() => {}}
+            onPress={() => Alert.alert('Privacidad', 'Las opciones de privacidad detalladas aún no están disponibles.')}
             last
           />
         </SettingsGroup>

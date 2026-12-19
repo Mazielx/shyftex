@@ -4,13 +4,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Alert,
   Modal,
   TextInput,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -150,7 +150,7 @@ export default function ShoppingMissionScreen() {
             color={activeTab === 'checklist' ? colors.primary : colors.textSecondary}
           />
           <Text style={[styles.tabText, activeTab === 'checklist' && styles.tabTextActive]}>
-            Checklist
+            {t('Lista de compras')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity

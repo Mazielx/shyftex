@@ -1,67 +1,67 @@
 /**
  * Theme configuration — SHYFTEX Design System
  *
- * Modern, clean, warm. Professional but approachable.
- * Inspired by Rappi/Bitso/Linear — polished, not corporate.
+ * Mobile adaptation of the SHYFTEX web identity: deep black surfaces,
+ * acid-neon accents, Space Grotesk UI, Bungee display, and marker accents.
  */
 
 // ─── Colors ───
 
 export const colors = {
   // Primary — vibrant emerald green
-  primary: '#00A86B',
-  primaryLight: '#E6F9F1',
-  primaryDark: '#007A4D',
-  primaryMuted: '#B2DFD1',
+  primary: '#D4FF00',
+  primaryLight: '#252B0A',
+  primaryDark: '#A8C900',
+  primaryMuted: '#59651F',
 
   // Secondary — warm slate blue
-  secondary: '#5B6ABF',
-  secondaryLight: '#EEF0FB',
+  secondary: '#39FF14',
+  secondaryLight: '#10250D',
 
   // Neutrals — warm-toned
-  white: '#FFFFFF',
-  background: '#F7F8FA',
-  surface: '#FFFFFF',
-  surfaceHover: '#F0F2F5',
-  surfaceVariant: '#FAFBFC',
-  border: '#E5E8EC',
-  borderLight: '#F0F2F5',
-  divider: '#EDF0F4',
+  white: '#F5F5F5',
+  background: '#0A0A0A',
+  surface: '#111111',
+  surfaceHover: '#1C1C1C',
+  surfaceVariant: '#161616',
+  border: '#303030',
+  borderLight: '#242424',
+  divider: '#252525',
 
   // Text — layered for hierarchy
-  textPrimary: '#1A1D23',
-  textSecondary: '#6B7280',
-  textTertiary: '#9CA3AF',
-  textInverse: '#FFFFFF',
-  textLink: '#5B6ABF',
+  textPrimary: '#F5F5F5',
+  textSecondary: '#B0B0B0',
+  textTertiary: '#9A9A9A',
+  textInverse: '#0A0A0A',
+  textLink: '#D4FF00',
 
   // Semantic — softer, more refined
-  success: '#00A86B',
-  successLight: '#E6F9F1',
-  successDark: '#007A4D',
+  success: '#39FF14',
+  successLight: '#10250D',
+  successDark: '#39FF14',
   warning: '#F59E0B',
-  warningLight: '#FFF8E6',
+  warningLight: '#33280A',
   warningDark: '#B45309',
   error: '#EF4444',
-  errorLight: '#FEF2F2',
+  errorLight: '#321616',
   errorDark: '#B91C1C',
   info: '#5B6ABF',
-  infoLight: '#EEF0FB',
+  infoLight: '#171B30',
 
   // Savings — distinct from general success
-  savings: '#00A86B',
-  savingsLight: '#E6F9F1',
-  savingsText: '#007A4D',
+  savings: '#39FF14',
+  savingsLight: '#10250D',
+  savingsText: '#39FF14',
 
   // Status — inventory
-  inStock: '#00A86B',
+  inStock: '#39FF14',
   lowStock: '#F59E0B',
   outOfStock: '#EF4444',
   unknown: '#9CA3AF',
 
   // Confidence
-  confirmed: '#00A86B',
-  recent: '#5B6ABF',
+  confirmed: '#39FF14',
+  recent: '#D4FF00',
   estimated: '#F59E0B',
   stale: '#EF4444',
   unverified: '#9CA3AF',
@@ -74,9 +74,11 @@ export const colors = {
 
 export const typography = {
   fontFamily: {
-    regular: 'Inter',
-    medium: 'Inter-Medium',
-    bold: 'Inter-Bold',
+    regular: 'SpaceGrotesk',
+    medium: 'SpaceGroteskMedium',
+    bold: 'SpaceGroteskBold',
+    display: 'Bungee',
+    tag: 'PermanentMarker',
   },
   fontSize: {
     xs: 12,

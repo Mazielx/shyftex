@@ -207,6 +207,12 @@ model UserPreferences {
   dietaryRestrictions     String   @default("[]")
   currency                String   @default("MXN")
   language                String   @default("es")
+  homeCountry             String?
+  homeCity                String?
+  homeLatitude            Float?
+  homeLongitude           Float?
+  transportMode           String   @default("UNSET")
+  onboardingCompletedAt   DateTime?
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { v4 as uuid } from 'uuid';
 import { db } from '../services/database.js';
-import { formatResponse, formatError, NotFoundError, ForbiddenError } from '../utils/errors.js';
+import { formatResponse, formatError, NotFoundError, ForbiddenError, ValidationError } from '../utils/errors.js';
 import { authenticate } from '../middleware/auth.js';
 import { validateBody, schemas } from '../middleware/validation.js';
 import { checkVehicleQuota } from '../services/subscription.js';
@@ -59,7 +59,23 @@ export default async function preferencesRoutes(app: FastifyInstance): Promise<v
         dietaryRestrictions?: string[];
         currency?: string;
         language?: string;
+        homeCountry?: string | null;
+        homeCity?: string | null;
+        homeLatitude?: number | null;
+        homeLongitude?: number | null;
+        transportMode?: string;
+        onboardingCompleted?: boolean;
       };
+
+      if (updates.onboardingCompleted === true) {
+        const current = await db.preferences.findByUser(request.userId);
+        const homeCountry = updates.homeCountry ?? current?.homeCountry ?? null;
+        const homeCity = updates.homeCity ?? current?.homeCity ?? null;
+        const transportMode = updates.transportMode ?? current?.transportMode ?? 'UNSET';
+        if (!homeCountry?.trim() || !homeCity?.trim() || transportMode === 'UNSET') {
+          throw new ValidationError('Country, city, and a transport mode are required to complete onboarding');
+        }
+      }
 
       await db.preferences.upsert(request.userId, {
         ...(updates.defaultOptimizationMode !== undefined && { defaultOptimizationMode: updates.defaultOptimizationMode }),
@@ -72,6 +88,12 @@ export default async function preferencesRoutes(app: FastifyInstance): Promise<v
         ...(updates.dietaryRestrictions !== undefined && { dietaryRestrictions: updates.dietaryRestrictions }),
         ...(updates.currency !== undefined && { currency: updates.currency }),
         ...(updates.language !== undefined && { language: updates.language }),
+        ...(updates.homeCountry !== undefined && { homeCountry: updates.homeCountry }),
+        ...(updates.homeCity !== undefined && { homeCity: updates.homeCity }),
+        ...(updates.homeLatitude !== undefined && { homeLatitude: updates.homeLatitude }),
+        ...(updates.homeLongitude !== undefined && { homeLongitude: updates.homeLongitude }),
+        ...(updates.transportMode !== undefined && { transportMode: updates.transportMode }),
+        ...(updates.onboardingCompleted !== undefined && { onboardingCompletedAt: updates.onboardingCompleted ? new Date() : null }),
       });
 
       const updated = await db.preferences.findByUser(request.userId);
@@ -81,6 +103,9 @@ export default async function preferencesRoutes(app: FastifyInstance): Promise<v
 
       return reply.send(formatResponse(updated));
     } catch (error) {
+      if (error instanceof ValidationError) {
+        return reply.status(400).send(formatError(error));
+      }
       return reply.status(500).send(formatError(error));
     }
   });

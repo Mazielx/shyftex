@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<places>
+  <place place_id="2039">
+    <name>ESTACION HIPODROMO, S.A. DE C.V.</name>
+    <cre_id>PL/658/EXP/ES/2015</cre_id>
+    <location>
+      <x>-116.9214</x>
+      <y>32.47641</y>
+    </location>
+  </place>
+  <place place_id="2040">
+    <name>LAS MEJORES ESTACIONES, S.A DE C.V</name>
+    <cre_id>PL/902/EXP/ES/2015</cre_id>
+    <location>
+      <x>-99.74484</x>
+      <y>20.3037</y>
+    </location>
+  </place>
+  <place place_id="2041">
+    <name>DIAZ GAS S.A. DE C.V.</name>
+    <cre_id>PL/760/EXP/ES/2015</cre_id>
+    <location>
+      <x>-106.4514</x>
+      <y>31.71947</y>
+    </location>
+  </place>
+  <place place_id="2042">
+    <name>COMBU-EXPRESS S.A. DE C.V.</name>
+    <cre_id>PL/825/EXP/ES/2015</cre_id>
+    <location>
+      <x>-103.3042</x>
+      <y>20.71413</y>
+    </location>
+  </place>
+  <place place_id="2043">
+    <name>PETROMAX S.A. DE C.V.</name>
+    <cre_id>PL/585/EXP/ES/2015</cre_id>
+    <location>
+      <x>-98.29977</x>
+      <y>26.03787</y>
+    </location>
+  </place>
+  <place place_id="2044">
+    <name>ESTACIÓN RAEL S. DE R. L. DE C. V.</name>
+    <cre_id>PL/842/EXP/ES/2015</cre_id>
+    <location>
+      <x>-117.0715</x>
+      <y>32.51342</y>
+    </location>
+  </place>
+  <place place_id="2045">
+    <name>MULTISERVICIOS LA PILARICA S.A. DE C.V.</name>
+    <cre_id>PL/371/EXP/ES/2015</cre_id>
+    <location>
+      <x>-108.9685</x>
+      <y>25.7558</y>
+    </location>
+<!-- truncado -->

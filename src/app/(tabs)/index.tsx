@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -15,7 +16,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import { LocalizedText as Text } from '../../components/LocalizedText';
 
 export default function HomeScreen() {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const user = useAuthStore((s: { user: import('../../stores/AppStore').User | null }) => s.user);
   const lists = useListStore(
     (s: { lists: import('../../domain/entities/ShoppingList').ShoppingList[] }) => s.lists,
@@ -25,13 +26,13 @@ export default function HomeScreen() {
   );
 
   const recentList = lists.length > 0 ? lists[lists.length - 1] : null;
-  const totalSavings = plans.reduce((sum, plan) => {
+  const totalSavings = plans.filter((plan) => !plan.isMock).reduce((sum, plan) => {
     return sum + (plan.estimatedSavings?.toDecimal() ?? 0);
   }, 0);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return t('Buenos dias');
+    if (hour < 12) return t('Buenos días');
     if (hour < 18) return t('Buenas tardes');
     return t('Buenas noches');
   };
@@ -93,7 +94,7 @@ export default function HomeScreen() {
         {/* Recent List */}
         {recentList && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t('Tu ultima lista')}</Text>
+            <Text style={styles.sectionTitle}>{t('Tu última lista')}</Text>
             <TouchableOpacity
               style={styles.recentCard}
               onPress={() => router.push('/(shopping)/list-detail')}
@@ -105,9 +106,7 @@ export default function HomeScreen() {
                   {recentList.title}
                 </Text>
                 <Text style={styles.recentMeta}>
-                  {language === 'en'
-                    ? `${recentList.itemCount} products`
-                    : `${recentList.itemCount} productos`}
+                  {`${recentList.itemCount} productos`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
@@ -117,7 +116,7 @@ export default function HomeScreen() {
 
         {/* How it Works */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('Como funciona')}</Text>
+          <Text style={styles.sectionTitle}>{t('Cómo funciona')}</Text>
           <View style={styles.stepsContainer}>
             <StepItem
               number="1"

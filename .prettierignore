@@ -5,3 +5,8 @@ coverage/
 server/
 app.html
 *.lock
+
+# Generated / compact data files: one record per line is intentional and keeps
+# the datasets reviewable. Reformatting them explodes each row onto many lines.
+src/data/locations/
+src/data/vehicles/
